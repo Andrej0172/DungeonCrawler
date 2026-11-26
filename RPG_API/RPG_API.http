@@ -1,0 +1,6 @@
+@RPG_API_HostAddress = http://localhost:5167
+
+GET {{RPG_API_HostAddress}}/api/game/status
+Accept: application/json
+
+###

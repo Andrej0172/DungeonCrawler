@@ -1,6 +1,34 @@
-@RPG_API_HostAddress = http://localhost:5167
+@RPG_API_HostAddress = http://localhost:5265
 
+### Status (incl. databasecontrole)
 GET {{RPG_API_HostAddress}}/api/game/status
 Accept: application/json
 
-###
+### Spelinformatie
+GET {{RPG_API_HostAddress}}/api/game/info
+Accept: application/json
+
+### Nieuwe game starten (verwacht 201 Created)
+POST {{RPG_API_HostAddress}}/api/game
+Content-Type: application/json
+
+{
+  "playerName": "Andrej"
+}
+
+### Lege naam (verwacht 400 Bad Request)
+POST {{RPG_API_HostAddress}}/api/game
+Content-Type: application/json
+
+{
+  "playerName": ""
+}
+
+### Opgeslagen games
+GET {{RPG_API_HostAddress}}/api/game
+
+### Game ophalen (pas het id aan)
+GET {{RPG_API_HostAddress}}/api/game/1
+
+### Bestaat niet (verwacht 404 Not Found)
+GET {{RPG_API_HostAddress}}/api/game/99999

@@ -5,21 +5,25 @@ using Game.Api.Services;
 namespace Game.Api.Controllers;
 
 // De controller regelt alleen HTTP: request ontvangen, service aanroepen,
-// statuscode kiezen. Spelregels en database zitten in GameService.
+// statuscode kiezen. Spelregels en database zitten in de services.
 [ApiController]
 [Route("api/[controller]")]
 [Produces("application/json")]
 public class GameController : ControllerBase
 {
     private readonly GameService _gameService;
+    private readonly MovementService _movementService;
+    private readonly CombatService _combatService;
 
-    // Constructor injection: ASP.NET Core geeft de geregistreerde GameService mee.
-    public GameController(GameService gameService)
+    // Constructor injection: ASP.NET Core geeft de geregistreerde services mee.
+    public GameController(GameService gameService, MovementService movementService, CombatService combatService)
     {
         _gameService = gameService;
+        _movementService = movementService;
+        _combatService = combatService;
     }
 
-    // Week 1 (uitgebreid): GET /api/game/status
+    // GET /api/game/status
     [HttpGet("status")]
     public async Task<ActionResult<StatusResponse>> Status(CancellationToken ct)
     {
@@ -32,14 +36,21 @@ public class GameController : ControllerBase
         });
     }
 
-    // Week 2: GET /api/game/info
+    // GET /api/game/info
     [HttpGet("info")]
     public ActionResult<GameInfoResponse> Info()
     {
         return Ok(_gameService.GetInfo());
     }
 
-    // Week 3/4: POST /api/game  -> 201 Created + Location-header naar de nieuwe game
+    // GET /api/game/highscores
+    [HttpGet("highscores")]
+    public async Task<ActionResult<List<HighscoreResponse>>> Highscores(CancellationToken ct)
+    {
+        return Ok(await _gameService.GetHighscoresAsync(ct));
+    }
+
+    // POST /api/game  -> 201 Created + Location-header naar de nieuwe game
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -49,7 +60,14 @@ public class GameController : ControllerBase
         return CreatedAtAction(nameof(Get), new { id = game.Id }, game);
     }
 
-    // Week 4: GET /api/game/{id}
+    // GET /api/game  -> opgeslagen games om te hervatten
+    [HttpGet]
+    public async Task<ActionResult<List<GameSummaryResponse>>> GetSaved(CancellationToken ct)
+    {
+        return Ok(await _gameService.GetSavedAsync(ct));
+    }
+
+    // GET /api/game/{id}
     [HttpGet("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -58,20 +76,47 @@ public class GameController : ControllerBase
         var game = await _gameService.GetAsync(id, ct);
         if (game == null)
         {
-            // Problem() maakt een ProblemDetails-response (zelfde formaat als andere fouten).
-            return Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Game niet gevonden",
-                detail: $"Game #{id} bestaat niet.");
+            return Problem(statusCode: StatusCodes.Status404NotFound,
+                title: "Game niet gevonden", detail: $"Game #{id} bestaat niet.");
         }
 
         return Ok(game);
     }
 
-    // Extra: GET /api/game  -> lijst met opgeslagen games om te hervatten
-    [HttpGet]
-    public async Task<ActionResult<List<GameSummaryResponse>>> GetSaved(CancellationToken ct)
+    // ===== Spelacties =====
+
+    // POST /api/game/{id}/move
+    [HttpPost("{id:int}/move")]
+    public async Task<ActionResult<GameResponse>> Move(int id, CancellationToken ct) =>
+        ToActionResult(await _movementService.MoveAsync(id, ct));
+
+    // POST /api/game/{id}/rest
+    [HttpPost("{id:int}/rest")]
+    public async Task<ActionResult<GameResponse>> Rest(int id, CancellationToken ct) =>
+        ToActionResult(await _movementService.RestAsync(id, ct));
+
+    // POST /api/game/{id}/attack
+    [HttpPost("{id:int}/attack")]
+    public async Task<ActionResult<GameResponse>> Attack(int id, CancellationToken ct) =>
+        ToActionResult(await _combatService.AttackAsync(id, ct));
+
+    // POST /api/game/{id}/potion
+    [HttpPost("{id:int}/potion")]
+    public async Task<ActionResult<GameResponse>> Potion(int id, CancellationToken ct) =>
+        ToActionResult(await _combatService.UsePotionAsync(id, ct));
+
+    // Vertaalt het resultaat van een spelactie naar een HTTP-response:
+    // gelukt -> 200, game bestaat niet -> 404, actie niet toegestaan -> 400.
+    private ActionResult<GameResponse> ToActionResult(GameActionResult result)
     {
-        return Ok(await _gameService.GetSavedAsync(ct));
+        if (result.Success)
+            return Ok(result.Game);
+
+        if (result.NotFound)
+            return Problem(statusCode: StatusCodes.Status404NotFound,
+                title: "Game niet gevonden", detail: result.Error);
+
+        return Problem(statusCode: StatusCodes.Status400BadRequest,
+            title: "Ongeldige actie", detail: result.Error);
     }
 }

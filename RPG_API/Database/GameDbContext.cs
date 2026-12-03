@@ -11,6 +11,8 @@ public class GameDbContext : DbContext
 
     public DbSet<GameEntity> Games { get; set; }
     public DbSet<Player> Players { get; set; }
+    public DbSet<Level> Levels { get; set; }
+    public DbSet<Enemy> Enemies { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,5 +36,18 @@ public class GameDbContext : DbContext
             .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         modelBuilder.Entity<GameEntity>().Property(g => g.LastPlayedAt)
             .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+        // Een level kan een vijand hebben (n levels -> 1 vijandtype, optioneel).
+        // Restrict: een vijand die nog in een level gebruikt wordt, kun je niet verwijderen.
+        modelBuilder.Entity<Level>()
+            .HasOne(l => l.Enemy)
+            .WithMany()
+            .HasForeignKey(l => l.EnemyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Elk levelnummer bestaat maar één keer.
+        modelBuilder.Entity<Level>()
+            .HasIndex(l => l.Number)
+            .IsUnique();
     }
 }

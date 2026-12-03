@@ -23,6 +23,41 @@ namespace RPG_API.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
+            modelBuilder.Entity("Game.Domain.Entities.Enemy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Attack")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Defense")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int>("GoldReward")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Health")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Enemies");
+                });
+
             modelBuilder.Entity("Game.Domain.Entities.Game", b =>
                 {
                     b.Property<int>("Id")
@@ -34,6 +69,9 @@ namespace RPG_API.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("CurrentEnemyHealth")
+                        .HasColumnType("int");
+
                     b.Property<int>("CurrentLevel")
                         .HasColumnType("int");
 
@@ -41,6 +79,12 @@ namespace RPG_API.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
+
+                    b.Property<int>("EnemiesDefeated")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("HasRested")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<bool>("IsFinished")
                         .HasColumnType("tinyint(1)");
@@ -54,6 +98,12 @@ namespace RPG_API.Migrations
                     b.Property<int>("PlayerId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("RoomCleared")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("Turns")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("LastPlayedAt");
@@ -61,6 +111,52 @@ namespace RPG_API.Migrations
                     b.HasIndex("PlayerId");
 
                     b.ToTable("Games");
+                });
+
+            modelBuilder.Entity("Game.Domain.Entities.Level", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<int?>("EnemyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RewardAttack")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RewardGold")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RewardPotions")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoomType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnemyId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.ToTable("Levels");
                 });
 
             modelBuilder.Entity("Game.Domain.Entities.Player", b =>
@@ -74,6 +170,12 @@ namespace RPG_API.Migrations
                     b.Property<int>("Attack")
                         .HasColumnType("int");
 
+                    b.Property<int>("Defense")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Gold")
+                        .HasColumnType("int");
+
                     b.Property<int>("Health")
                         .HasColumnType("int");
 
@@ -84,6 +186,9 @@ namespace RPG_API.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
+
+                    b.Property<int>("Potions")
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
@@ -99,6 +204,16 @@ namespace RPG_API.Migrations
                         .IsRequired();
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("Game.Domain.Entities.Level", b =>
+                {
+                    b.HasOne("Game.Domain.Entities.Enemy", "Enemy")
+                        .WithMany()
+                        .HasForeignKey("EnemyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Enemy");
                 });
 
             modelBuilder.Entity("Game.Domain.Entities.Player", b =>

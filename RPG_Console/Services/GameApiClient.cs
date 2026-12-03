@@ -40,6 +40,14 @@ public class GameApiClient
     public Task<ApiResult<List<GameSummaryDto>>> GetSavedGamesAsync() =>
         SendAsync<List<GameSummaryDto>>(() => _client.GetAsync("/api/game"));
 
+    public Task<ApiResult<List<HighscoreDto>>> GetHighscoresAsync() =>
+        SendAsync<List<HighscoreDto>>(() => _client.GetAsync("/api/game/highscores"));
+
+    // Spelacties: "move", "attack", "rest" of "potion" -> POST /api/game/{id}/{action}
+    // De API controleert of de actie op dit moment mag.
+    public Task<ApiResult<GameDto>> DoActionAsync(int gameId, string action) =>
+        SendAsync<GameDto>(() => _client.PostAsync($"/api/game/{gameId}/{action}", content: null));
+
     // Eén plek voor verzenden + foutafhandeling:
     // - API niet bereikbaar  -> duidelijke melding i.p.v. een crash
     // - 4xx/5xx              -> melding uit de ProblemDetails van de API

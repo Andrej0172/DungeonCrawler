@@ -49,6 +49,12 @@ public static class Program
         });
 
         builder.Services.AddScoped<GameService>();
+        builder.Services.AddScoped<MovementService>();
+        builder.Services.AddScoped<CombatService>();
+
+        // Eén gedeelde Random (Random.Shared is thread-safe) voor de gevechten.
+        builder.Services.AddSingleton(Random.Shared);
+
         builder.Services.AddControllers();
         builder.Services.AddRouting(options => options.LowercaseUrls = true);
 
@@ -67,6 +73,7 @@ public static class Program
         try
         {
             db.Database.Migrate();
+            DbSeeder.Seed(db);   // levels en vijanden invullen als die tabellen nog leeg zijn
             app.Logger.LogInformation("Database is up-to-date.");
         }
         catch (Exception ex)

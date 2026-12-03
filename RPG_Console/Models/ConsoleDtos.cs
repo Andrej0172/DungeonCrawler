@@ -12,7 +12,12 @@ public record GameInfoDto(
     int TotalLevels,
     int StartHealth,
     int StartAttack,
-    string Version);
+    string Version,
+    List<string>? Rules);
+
+public record RoomDto(int Number, string Name, string Description, string Type, bool Cleared);
+
+public record EnemyDto(string Name, string Description, int Health, int MaxHealth, int Attack, int Defense);
 
 public record GameDto(
     int Id,
@@ -20,12 +25,22 @@ public record GameDto(
     int Health,
     int MaxHealth,
     int Attack,
+    int Defense,
+    int Gold,
+    int Potions,
+    bool IsRaging,
     int CurrentLevel,
     int TotalLevels,
     string CurrentLocation,
+    RoomDto? Room,
+    EnemyDto? Enemy,
+    int Turns,
+    int EnemiesDefeated,
     bool IsFinished,
     bool IsWon,
     DateTime LastPlayedAt,
+    List<string> AvailableActions,
+    List<string> Events,
     string Message);
 
 public record GameSummaryDto(
@@ -34,6 +49,17 @@ public record GameSummaryDto(
     int CurrentLevel,
     int Health,
     DateTime LastPlayedAt);
+
+public record HighscoreDto(
+    int Rank,
+    int GameId,
+    string PlayerName,
+    bool IsWon,
+    int Level,
+    int Gold,
+    int EnemiesDefeated,
+    int Turns,
+    int Score);
 
 // Foutformaat van de API (ProblemDetails / ValidationProblemDetails).
 public record ProblemDto(

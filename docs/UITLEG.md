@@ -152,3 +152,64 @@ via de console met "Game hervatten".
 `Migrations/20261130101500_InitialGame.cs` maakt de tabellen `Players` en `Games`.
 De `ModelSnapshot` is de laatste bekende stand van het model; bij een volgende
 `dotnet ef migrations add` vergelijkt EF Core het model daarmee om de verschillen te vinden.
+
+---
+
+## Spelacties (na week 4)
+
+### De zelf uitgewerkte spelactie: aanvallen
+De opdracht vraagt om minstens één spelactie zelf uit te werken. Dat is **aanvallen**
+(`CombatService.AttackAsync`). Volg hem met de debugger: breakpoint in
+`GameController.Attack` en in `CombatService.AttackAsync`, dan in de console "Aanvallen" kiezen.
+
+1. **Request ontvangen** - console stuurt `POST /api/game/5/attack`; `GameController.Attack(5)`
+   roept `_combatService.AttackAsync(5)` aan.
+2. **Voorwaarden controleren** - bestaat de game? (anders 404). Is hij nog niet afgelopen?
+   Is er een vijand met `CurrentEnemyHealth > 0`? Zo niet: `GameActionResult.Invalid(...)` → 400.
+3. **Toestand aanpassen**
+   - Eigen regel Woede: `GameRules.EffectiveAttack` maakt je aanval 50% sterker onder 30% leven.
+   - `GameRules.CalculateDamage` berekent de schade (aanval − verdediging, ±2, kans op voltreffer).
+   - `CurrentEnemyHealth` gaat omlaag.
+   - Vijand op 0? → `DefeatEnemy`: ruimte afgerond, goud, sterker worden; bij de eindbaas: gewonnen.
+   - Anders → `EnemyAttacks`: tegenaanval; speler op 0 → `IsFinished = true`, verloren.
+4. **Opslaan** - `await _context.SaveChangesAsync()` schrijft speler én game in één keer weg.
+5. **Response maken** - `GameMapper.ToResponse` maakt de DTO met `events` (wat er gebeurde) en
+   `availableActions` (wat er nu mag). Controller: `Ok(...)` → 200.
+
+Variabelen om te bekijken tijdens het debuggen: `game.CurrentEnemyHealth`, `player.Health`,
+`damage`, `critical`, `raging`.
+
+### Welke controle voorkomt een ongeldige actie?
+- `MovementService.MoveAsync`: je kunt niet verder als `RoomCleared == false` (er staat nog een vijand).
+- `CombatService.AttackAsync`: aanvallen kan alleen als er een levende vijand is.
+- `MovementService.RestAsync`: alleen in een rustplaats en maar één keer (`HasRested`).
+- `CombatService.UsePotionAsync`: alleen als je drankjes hebt en niet vol leven zit.
+- Na winst of verlies (`IsFinished`) wordt elke actie geweigerd.
+
+De console toont alleen de acties uit `availableActions`, maar de API controleert het **altijd**
+zelf nog een keer. Je kunt dat testen in `RPG_API.http` door bijvoorbeeld twee keer achter elkaar
+`move` te sturen terwijl er een vijand staat: je krijgt `400 Ongeldige actie`.
+
+### Waarom GameActionResult en geen exceptions?
+Een ongeldige actie is een normale situatie in een spel, geen programmeerfout. Met een
+resultaatobject blijft de code overzichtelijk en pauzeert de debugger niet bij elke foute klik.
+Exceptions (via `GameExceptionHandler`) blijven voor echte, onverwachte fouten (500).
+
+### Services
+| Service | Verantwoordelijk voor |
+|---------|-----------------------|
+| `GameService` | starten, ophalen, opgeslagen games, highscores, info, status |
+| `MovementService` | naar het volgende level, ruimte binnengaan (vijand/schat/rust), rusten |
+| `CombatService` | aanvallen, tegenaanval, drankjes, winst en verlies |
+
+Alle drie zijn geregistreerd met `AddScoped` in `Program.cs` en worden via de constructor in de
+`GameController` geïnjecteerd.
+
+### Database na de uitbreiding
+Migration `AddGameplay` voegt toe:
+- `Players`: `Defense`, `Gold`, `Potions`
+- `Games`: `CurrentEnemyHealth` (null = geen gevecht), `RoomCleared`, `HasRested`, `Turns`, `EnemiesDefeated`
+- Nieuwe tabellen `Enemies` en `Levels` (een level kan naar één vijand verwijzen via `EnemyId`)
+
+De actuele levenspunten van de vijand staan op `Game` en niet op `Enemy`: `Enemy` is het
+"sjabloon" (bijv. ork met 55 leven), zodat meerdere spelers tegelijk tegen een ork kunnen vechten.

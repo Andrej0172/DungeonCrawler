@@ -7,13 +7,10 @@ using GameEntity = Game.Domain.Entities.Game;
 
 namespace Game.Api.Services;
 
-// De service bevat de spelregels. De controller regelt alleen HTTP.
+// Starten, ophalen en overzichten. Bewegen zit in MovementService,
+// vechten en drankjes in CombatService.
 public class GameService
 {
-    // Spelregels/instellingen op één plek, zodat ze makkelijk aan te passen zijn.
-    public const int TotalLevels = 10;
-    public const int StartHealth = 100;
-    public const int StartAttack = 10;
     private const string StartLocation = "Ingang van de kerker";
 
     private readonly GameDbContext _context;
@@ -32,15 +29,25 @@ public class GameService
         {
             Title = "De Vergeten Kerker",
             Description = "Daal af door tien levels vol monsters, schatten en rustplaatsen. "
-                        + "Overleef je tot de bodem van de kerker?",
-            TotalLevels = TotalLevels,
-            StartHealth = StartHealth,
-            StartAttack = StartAttack,
-            Version = "0.4 (week 4)"
+                        + "Versla de Kerkerkoning in level 10 om te winnen.",
+            TotalLevels = GameRules.TotalLevels,
+            StartHealth = GameRules.StartHealth,
+            StartAttack = GameRules.StartAttack,
+            Version = "0.5",
+            Rules = new List<string>
+            {
+                "Je kunt pas naar het volgende level als de ruimte is afgerond.",
+                "In een gevecht slaat de vijand na elke aanval terug.",
+                $"Schade = aanval - verdediging, met {GameRules.CritChancePercent}% kans op een voltreffer (dubbele schade).",
+                $"Na elke verslagen vijand: +{GameRules.LevelUpAttack} aanval en +{GameRules.LevelUpMaxHealth} maximaal leven.",
+                $"Een drankje geeft {GameRules.PotionHeal} leven terug. In een gevecht kost het een beurt.",
+                $"In een rustplaats kun je één keer rusten: +{GameRules.RestHealPercent}% van je maximale leven.",
+                $"Woede: onder {GameRules.RageThresholdPercent}% leven doe je {(GameRules.RageMultiplier - 1) * 100:0}% meer schade.",
+                "Leven op 0 = verloren. De Kerkerkoning verslaan = gewonnen."
+            }
         };
     }
 
-    // Extra: status met een echte databasecontrole.
     public async Task<bool> IsDatabaseOnlineAsync(CancellationToken ct = default)
     {
         try
@@ -54,13 +61,11 @@ public class GameService
         }
     }
 
-    // Week 3 + 4: nieuwe game starten en opslaan.
+    // Nieuwe game starten en opslaan.
     // 1. request ontvangen  2. voorwaarden controleren  3. toestand maken
     // 4. opslaan  5. response maken
     public async Task<GameResponse> StartAsync(StartGameRequest request, CancellationToken ct = default)
     {
-        // Voorwaarde: [ApiController] valideert de DTO al, maar de service
-        // vertrouwt daar niet blind op (de service kan ook van elders aangeroepen worden).
         var name = request.PlayerName?.Trim() ?? "";
         if (name.Length < 2)
         {
@@ -72,16 +77,19 @@ public class GameService
         var player = new Player
         {
             Name = name,
-            Health = StartHealth,
-            MaxHealth = StartHealth,
-            Attack = StartAttack
+            Health = GameRules.StartHealth,
+            MaxHealth = GameRules.StartHealth,
+            Attack = GameRules.StartAttack,
+            Defense = GameRules.StartDefense,
+            Potions = GameRules.StartPotions
         };
 
         var game = new GameEntity
         {
-            Player = player,              // EF Core vult PlayerId zelf in bij het opslaan
-            CurrentLevel = 1,
+            Player = player,
+            CurrentLevel = 0,                 // je begint bij de ingang
             CurrentLocation = StartLocation,
+            RoomCleared = true,               // bij de ingang mag je meteen verder
             CreatedAt = now,
             LastPlayedAt = now
         };
@@ -91,41 +99,37 @@ public class GameService
 
         _logger.LogInformation("Nieuwe game {GameId} gestart voor speler {PlayerName}", game.Id, name);
 
-        return ToResponse(game, $"Welkom, {name}! Je staat bij de {StartLocation.ToLower()}. "
-                                + $"Game #{game.Id} is opgeslagen.");
+        return GameMapper.ToResponse(game, level: null,
+            events: new[] { $"{name} staat bij de ingang van de Vergeten Kerker. Een trap leidt naar beneden." },
+            message: $"Game #{game.Id} is opgeslagen.");
     }
 
-    // Week 4: game ophalen (hervatten).
-    // Geeft null terug als de game niet bestaat; de controller maakt daar een 404 van.
-    // (Bewust geen exception: "niet gevonden" is een normale situatie, geen fout,
-    //  en zo pauzeert de debugger niet bij elke onbekende id.)
+    // Game ophalen (hervatten). null = bestaat niet; de controller maakt daar 404 van.
     public async Task<GameResponse?> GetAsync(int gameId, CancellationToken ct = default)
     {
-        var game = await _context.Games
-            .Include(g => g.Player)
-            .SingleOrDefaultAsync(g => g.Id == gameId, ct);
-
+        var game = await _context.FindGameAsync(gameId, ct);
         if (game == null)
         {
             return null;
         }
 
-        // Hervatten telt als "gespeeld": tijdstip bijwerken.
+        var level = await _context.FindLevelAsync(game.CurrentLevel, ct);
+
         game.LastPlayedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(ct);
 
         var message = game.IsFinished
-            ? (game.IsWon ? "Deze game is al gewonnen." : "Deze game is al verloren.")
-            : $"Welkom terug, {game.Player.Name}! Je bent in level {game.CurrentLevel}.";
+            ? (game.IsWon ? "Deze game is al gewonnen!" : "Deze game is al verloren.")
+            : $"Welkom terug, {game.Player.Name}!";
 
-        return ToResponse(game, message);
+        return GameMapper.ToResponse(game, level, message: message);
     }
 
-    // Extra: lijst van opgeslagen (niet afgeronde) games, nieuwste eerst.
+    // Lijst van opgeslagen (niet afgeronde) games, nieuwste eerst.
     public async Task<List<GameSummaryResponse>> GetSavedAsync(CancellationToken ct = default)
     {
         return await _context.Games
-            .AsNoTracking()                       // alleen lezen: geen change tracking nodig
+            .AsNoTracking()
             .Where(g => !g.IsFinished)
             .OrderByDescending(g => g.LastPlayedAt)
             .Take(10)
@@ -140,20 +144,40 @@ public class GameService
             .ToListAsync(ct);
     }
 
-    // Entity -> DTO. Zo blijft de databasestructuur verborgen voor de console.
-    private static GameResponse ToResponse(GameEntity game, string message) => new()
+    // Top 10 van afgeronde games. De score wordt in C# berekend (GameRules.CalculateScore).
+    public async Task<List<HighscoreResponse>> GetHighscoresAsync(CancellationToken ct = default)
     {
-        Id = game.Id,
-        PlayerName = game.Player.Name,
-        Health = game.Player.Health,
-        MaxHealth = game.Player.MaxHealth,
-        Attack = game.Player.Attack,
-        CurrentLevel = game.CurrentLevel,
-        TotalLevels = TotalLevels,
-        CurrentLocation = game.CurrentLocation,
-        IsFinished = game.IsFinished,
-        IsWon = game.IsWon,
-        LastPlayedAt = game.LastPlayedAt,
-        Message = message
-    };
+        var finished = await _context.Games
+            .AsNoTracking()
+            .Where(g => g.IsFinished)
+            .Select(g => new
+            {
+                g.Id,
+                g.Player.Name,
+                g.IsWon,
+                g.CurrentLevel,
+                g.Player.Gold,
+                g.Player.Health,
+                g.EnemiesDefeated,
+                g.Turns
+            })
+            .ToListAsync(ct);
+
+        return finished
+            .Select(g => new HighscoreResponse
+            {
+                GameId = g.Id,
+                PlayerName = g.Name,
+                IsWon = g.IsWon,
+                Level = g.CurrentLevel,
+                Gold = g.Gold,
+                EnemiesDefeated = g.EnemiesDefeated,
+                Turns = g.Turns,
+                Score = GameRules.CalculateScore(g.IsWon, g.CurrentLevel, g.Gold, g.EnemiesDefeated, g.Health, g.Turns)
+            })
+            .OrderByDescending(h => h.Score)
+            .Take(10)
+            .Select((h, index) => { h.Rank = index + 1; return h; })
+            .ToList();
+    }
 }
